@@ -1,0 +1,2 @@
+{ "name": "끼록", "short_name": "끼록", "start_url": "./", "display": "standalone", "background_color": "#AA9F95", "theme_color": "#FFFFFF",
+  "icons": [{ "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }] }

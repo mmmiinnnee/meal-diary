@@ -210,7 +210,7 @@ button:disabled { color: var(--color-fg-disabled); cursor: default; }
 .pin.on i { width: 22px; height: 22px; background: var(--color-fg-neutral); }
 .pin.on span { display: block; font-weight: var(--font-weight-bold); }
 /* 기록 화면: 항목을 은은한 상자로 묶어 추천 칩의 소속을 보여준다 */
-.rec .scroll > div.group { margin: 12px -4px 0; padding: 16px; background: var(--color-palette-gray-100); border-radius: 8px; }
+.rec .scroll > div.group { margin: 12px -4px 0; padding: 16px; background: var(--color-bg-neutral-muted); border-radius: var(--radius-r2, 8px); }
 .rec .scroll > div.group[hidden] { display: none; }
 .rec .group .chip:not(.on):not(.add) { background: var(--color-bg-layer-default); }
 .rec .group .rows2 { margin: 0 -16px; padding: 0 16px; }

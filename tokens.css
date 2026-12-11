@@ -23,6 +23,7 @@
   /* ---- Color: bg ---- */
   --color-bg-layer-default: var(--color-palette-gray-00);
   --color-bg-layer-basement: var(--color-palette-gray-200);
+  --color-bg-neutral-muted: var(--color-palette-gray-100);
   --color-bg-neutral-weak: var(--color-palette-gray-200);
   --color-bg-neutral-weak-pressed: var(--color-palette-gray-300);
   --color-bg-neutral-solid: var(--color-palette-gray-900);

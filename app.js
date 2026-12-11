@@ -651,7 +651,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

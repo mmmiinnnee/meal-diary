@@ -88,6 +88,27 @@ function exifTime(buf) {
   } catch (e) { /* 시간 정보 없음 */ }
   return null;
 }
+/* 사진에 찍힌 위치. 없거나 지워졌으면 null */
+function exifGps(buf) {
+  try {
+    const v = new DataView(buf);
+    if (v.getUint16(0) !== 0xFFD8) return null;
+    for (let off = 2; off < v.byteLength; off += 2 + v.getUint16(off + 2)) {
+      if (v.getUint16(off) !== 0xFFE1 || v.getUint32(off + 4) !== 0x45786966) continue;
+      const t = off + 10, le = v.getUint16(t) === 0x4949;
+      const g16 = o => v.getUint16(o, le), g32 = o => v.getUint32(o, le);
+      const entries = ifd => Object.fromEntries(Array.from({ length: g16(ifd) }, (_, i) => ifd + 2 + i * 12).map(e => [g16(e), e + 8]));
+      const root = entries(t + g32(t + 4)); if (!root[0x8825]) return null;
+      const gps = entries(t + g32(root[0x8825])); if (!gps[2] || !gps[4]) return null;
+      const deg = at => [0, 1, 2].reduce((sum, i) => { const p = t + g32(at) + i * 8; return sum + g32(p) / g32(p + 4) / 60 ** i; }, 0);
+      const ref = at => at ? String.fromCharCode(v.getUint8(at)) : '';
+      const latitude = deg(gps[2]) * (ref(gps[1]) === 'S' ? -1 : 1);
+      const longitude = deg(gps[4]) * (ref(gps[3]) === 'W' ? -1 : 1);
+      return Number.isFinite(latitude) && Number.isFinite(longitude) && (latitude || longitude) ? { latitude, longitude } : null;
+    }
+  } catch (e) { /* 위치 정보 없음 */ }
+  return null;
+}
 function squareFrom(source, sw, sh, size = 900) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const s = Math.min(sw, sh); c.getContext('2d').drawImage(source, (sw - s) / 2, (sh - s) / 2, s, s, 0, 0, size, size);
@@ -100,7 +121,7 @@ async function fromFile(file) {
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
   const photo = squareFrom(img, img.naturalWidth, img.naturalHeight);
   URL.revokeObjectURL(url);
-  return { photo, ts: ts || Date.now(), fromExif: !!ts };
+  return { photo, ts: ts || Date.now(), fromExif: !!ts, gps: exifGps(buf) };
 }
 
 /* ---------- 화면 그리기 ---------- */
@@ -265,9 +286,9 @@ async function startStream(el) {
   }
 }
 function stopStream() { if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; } }
-function openDraft(photo, ts, exact) {
+function openDraft(photo, ts, exact, gps) {
   stopStream();
-  S.draft = { photo, ts, fromExif: exact, exact, approx: false, slot: slotOf(ts), restaurant: '', menus: [], with: [], amount: '', alcohol: false, memo: '' };
+  S.draft = { photo, gps, ts, fromExif: exact, exact, approx: false, slot: slotOf(ts), restaurant: '', menus: [], with: [], amount: '', alcohol: false, memo: '' };
   if (['camera', 'add'].includes(topView()?.name)) S.stack.pop();
   push({ name: 'record' });
 }
@@ -295,7 +316,7 @@ function addUI(v) {
   <button class="btn" id="album-add">앨범에서 사진 고르기</button><button class="btn weak" id="manual">사진 없이 적기</button></div>`;
   $app.appendChild(el);
   $('#day', el).onchange = e => { if (e.target.value && e.target.value <= today) { v.day = e.target.value; render(); } };
-  $('#album-add', el).onclick = () => pickImage(r => openDraft(r.photo, r.fromExif ? r.ts : tsFrom(v.day, '점심'), r.fromExif));
+  $('#album-add', el).onclick = () => pickImage(r => openDraft(r.photo, r.fromExif ? r.ts : tsFrom(v.day, '점심'), r.fromExif, r.gps));
   $('#manual', el).onclick = () => openManual(v.day);
   el.addEventListener('click', e => { const c = e.target.closest('[data-day-pick]'); if (c) { v.day = c.dataset.dayPick; return render(); } if (e.target === el) back(); });
 }
@@ -368,15 +389,16 @@ function placeUI() {
   search();
   if (!d.restaurant) input.focus();
   /* 가까운 순 정렬용. 허용하지 않으면 정확도 순으로 보여준다 */
-  navigator.geolocation?.getCurrentPosition(p => { here = p.coords; if (el.isConnected && input.value.trim()) search(); }, () => {}, { timeout: 8000, maximumAge: 300000 });
+  if (d.gps) { here = d.gps; if (input.value.trim()) search(); }
+  else navigator.geolocation?.getCurrentPosition(p => { here = p.coords; if (el.isConnected && input.value.trim()) search(); }, () => {}, { timeout: 8000, maximumAge: 300000 });
 }
 
 const distLabel = m => m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`;
 const locate = () => new Promise((ok, fail) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), fail, { timeout: 8000, maximumAge: 300000 }) : fail());
 
-/* 지금 있는 곳에서 가까운 음식점·카페 3곳 */
-async function nearbyPlaces() {
-  const [here] = await Promise.all([locate(), loadKakao()]);
+/* 사진 찍은 곳(없으면 지금 있는 곳)에서 가까운 음식점·카페 3곳 */
+async function nearbyPlaces(at) {
+  const [here] = await Promise.all([at || locate(), loadKakao()]);
   const { maps } = window.kakao, { Status, SortBy, Places } = maps.services;
   const find = code => new Promise(ok => new Places().categorySearch(code, (data, status) => ok(status === Status.OK ? data : []),
     { location: new maps.LatLng(here.latitude, here.longitude), radius: 500, sort: SortBy.DISTANCE, size: 5 }));
@@ -419,9 +441,11 @@ function recordUI(view) {
   const paint = () => {
     $('#slots', el).innerHTML = SLOTS.map(s => chip('slot', s, d.slot === s)).join('');
     /* 주변 식당을 먼저 보여주고, 못 찾으면 최근에 간 곳 */
-    $('#rests', el).innerHTML = view.near === 'loading' ? suggest('내 근처 식당', '<span class="t3 muted">찾는 중…</span>')
-      : view.near?.length ? suggest('내 근처 식당', view.near.map(p => `<button class="chip ${d.restaurant === p.name ? 'on' : ''}" data-pick="restaurant" data-v="${esc(p.name)}">${esc(p.name)} <span class="subtle">${distLabel(p.distance)}</span></button>`).join(''))
-      : suggest('최근 간 식당', rests.map(r => chip('restaurant', r, d.restaurant === r)).join(''));
+    const nearTitle = d.gps ? '사진 찍은 곳 근처 식당' : '내 근처 식당';
+    /* gps가 null이면 앨범 사진인데 위치가 없는 경우 */
+    $('#rests', el).innerHTML = (d.gps === null ? '<p class="t2 muted" style="margin-bottom:12px">사진에 위치 정보가 없어요</p>' : '') + (view.near === 'loading' ? suggest(nearTitle, '<span class="t3 muted">찾는 중…</span>')
+      : view.near?.length ? suggest(nearTitle, view.near.map(p => `<button class="chip ${d.restaurant === p.name ? 'on' : ''}" data-pick="restaurant" data-v="${esc(p.name)}">${esc(p.name)} <span class="subtle">${distLabel(p.distance)}</span></button>`).join(''))
+      : suggest('최근 간 식당', rests.map(r => chip('restaurant', r, d.restaurant === r)).join('')));
     $('#menus', el).innerHTML = picked('menus');
     $('#menus-recent', el).innerHTML = recentRow('최근 먹은 메뉴', 'menus');
     $('#whos', el).innerHTML = picked('with');
@@ -429,9 +453,9 @@ function recordUI(view) {
     $('#alc', el).className = 'chip' + (d.alcohol ? ' on' : '');
   };
   /* 방금 먹은 식사를 새로 적을 때만. 지난 식사에는 지금 위치가 맞지 않는다 */
-  if (!edit && !d.approx && Math.abs(Date.now() - d.ts) < 3 * 36e5 && view.near === undefined) {
+  if (!edit && (d.gps || (!d.approx && Math.abs(Date.now() - d.ts) < 3 * 36e5)) && view.near === undefined) {
     view.near = 'loading';
-    nearbyPlaces().catch(() => []).then(list => { view.near = list; if (topView() === view && S.draft === d) view.repaint(); });
+    nearbyPlaces(d.gps).catch(() => []).then(list => { view.near = list; if (topView() === view && S.draft === d) view.repaint(); });
   }
   view.repaint = paint;
   paint();
@@ -559,7 +583,7 @@ $app.addEventListener('click', async e => {
     case 'picker': push({ name: 'picker' }); break;
     case 'back': back(); break;
     case 'flip': facing = facing === 'environment' ? 'user' : 'environment'; startStream($('.cam')); break;
-    case 'album': $('#album').click(); $('#album').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; try { const r = await fromFile(f); openDraft(r.photo, r.ts, r.fromExif); } catch (err) { toast('사진을 열 수 없어요'); } }; break;
+    case 'album': $('#album').click(); $('#album').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; try { const r = await fromFile(f); openDraft(r.photo, r.ts, r.fromExif, r.gps); } catch (err) { toast('사진을 열 수 없어요'); } }; break;
     case 'shoot': { const v = $('.cam video'); if (!v.videoWidth) return; openDraft(squareFrom(v, v.videoWidth, v.videoHeight), Date.now(), false); break; }
     case 'import': $('#restore').click(); break;
     case 'export': { const blob = new Blob([JSON.stringify(S.meals)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kkirok-backup.json'; a.click(); break; }
@@ -570,7 +594,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

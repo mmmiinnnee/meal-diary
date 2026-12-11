@@ -394,9 +394,8 @@ function recordUI(view) {
   el.innerHTML = `<div class="head">${iconBtn('back', 'close', '닫기')}<h2>${edit ? '식사 수정' : '식사 기록'}</h2></div>
   <div class="scroll ${d.photo ? 'photo-first' : ''}">
     ${d.photo ? `<div class="preview" ${bg(d.photo)}></div>` : ''}
-    ${d.photo ? `<p class="t2 muted" style="margin:8px 0">${edit ? '먹은 시각' : d.fromExif ? '사진에서 시각을 가져왔어요' : '틀리면 시각을 고쳐주세요'}</p>
-    <input class="input" id="ts" type="datetime-local" value="${toLocalInput(d.ts)}" max="${toLocalInput(Date.now())}">` : `<span class="lab">언제</span><input class="input" id="date" type="date" value="${ymd(d.ts)}" max="${ymd(Date.now())}">`}
-    ${d.exact ? '' : '<div class="chips" style="margin-top:8px"><button class="chip" id="approx">날짜는 대략이에요</button></div>'}
+    ${d.photo ? `<input class="input" id="ts" type="datetime-local" style="margin-top:8px" value="${toLocalInput(d.ts)}" max="${toLocalInput(Date.now())}">
+    <p class="t2 muted" style="margin-top:8px">${edit ? '먹은 시각' : d.fromExif ? '사진에서 시각을 가져왔어요' : '틀리면 시각을 고쳐주세요'}</p>` : `<span class="lab">언제</span><input class="input" id="date" type="date" value="${ymd(d.ts)}" max="${ymd(Date.now())}">`}
     <div class="group"><span class="lab">끼니</span><div class="chips" id="slots"></div></div>
     <div class="group"><span class="lab">메뉴</span><input class="input" id="menu" placeholder="메뉴 이름 입력" enterkeyhint="done" autocomplete="off"><div class="chips" id="menus"></div><div class="recent" id="menus-recent"></div></div>
     <div class="group"><span class="lab">식당</span><input class="input" id="rest" placeholder="식당 검색" value="${esc(d.restaurant)}" readonly><div class="chips" id="rests"></div></div>
@@ -427,7 +426,6 @@ function recordUI(view) {
     $('#whos', el).innerHTML = picked('with');
     $('#whos-recent', el).innerHTML = recentRow('with');
     $('#alc', el).className = 'chip' + (d.alcohol ? ' on' : '');
-    const ap = $('#approx', el); if (ap) ap.className = 'chip' + (d.approx ? ' on' : '');
   };
   /* 방금 먹은 식사를 새로 적을 때만. 지난 식사에는 지금 위치가 맞지 않는다 */
   if (!edit && !d.approx && Math.abs(Date.now() - d.ts) < 3 * 36e5 && view.near === undefined) {
@@ -436,9 +434,8 @@ function recordUI(view) {
   }
   view.repaint = paint;
   paint();
-  if (d.photo) $('#ts', el).oninput = e => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) { d.ts = t; if (!d.slotPicked) d.slot = slotOf(t); paint(); } };
-  else $('#date', el).onchange = e => { if (e.target.value) d.ts = tsFrom(e.target.value, d.slot); };
-  if ($('#approx', el)) $('#approx', el).onclick = () => { d.approx = !d.approx; paint(); };
+  if (d.photo) $('#ts', el).oninput = e => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) { d.ts = t; d.approx = false; if (!d.slotPicked) d.slot = slotOf(t); paint(); } };
+  else $('#date', el).onchange = e => { if (e.target.value) { d.ts = tsFrom(e.target.value, d.slot); d.approx = false; } };
   const search = () => { flush.forEach(f => f()); view.scroll = $('.scroll', el).scrollTop; push({ name: 'place' }); };
   $('#rest', el).onclick = search;
   $('#amt', el).oninput = e => { d.amount = e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9); };
@@ -572,7 +569,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

@@ -185,10 +185,9 @@ button:disabled { color: var(--color-fg-disabled); cursor: default; }
 .more-day { min-height: 32px; padding-left: 12px; font-size: var(--font-size-t3); font-weight: var(--font-weight-medium); color: var(--color-fg-neutral-muted); }
 .mealtabs { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 16px; scrollbar-width: none; position: relative; }
 .mealtabs::-webkit-scrollbar { display: none; }
-.recent { display: flex; gap: 8px; margin-top: 12px; }
+.recent { margin-top: 16px; }
 .recent:empty { display: none; }
-.recent > span { flex: none; line-height: 36px; }
-.input + .chips + .recent { margin-top: 12px; }
+.recent > span { display: block; margin-bottom: 8px; }
 /* 식당 검색 */
 #plabel { margin: 12px 0 4px; }
 .prow { width: 100%; text-align: left; }

@@ -397,8 +397,8 @@ function recordUI(view) {
     ${d.photo ? `<input class="input" id="ts" type="datetime-local" style="margin-top:8px" value="${toLocalInput(d.ts)}" max="${toLocalInput(Date.now())}">
     <p class="t2 muted" style="margin-top:8px">${edit ? '먹은 시각' : d.fromExif ? '사진에서 시각을 가져왔어요' : '틀리면 시각을 고쳐주세요'}</p>` : `<span class="lab">언제</span><input class="input" id="date" type="date" value="${ymd(d.ts)}" max="${ymd(Date.now())}">`}
     <div class="group"><span class="lab">끼니</span><div class="chips" id="slots"></div></div>
+    <div class="group"><span class="lab">식당</span><input class="input" id="rest" placeholder="식당 검색" value="${esc(d.restaurant)}" readonly><div class="recent" id="rests"></div></div>
     <div class="group"><span class="lab">메뉴</span><input class="input" id="menu" placeholder="메뉴 이름 입력" enterkeyhint="done" autocomplete="off"><div class="chips" id="menus"></div><div class="recent" id="menus-recent"></div></div>
-    <div class="group"><span class="lab">식당</span><input class="input" id="rest" placeholder="식당 검색" value="${esc(d.restaurant)}" readonly><div class="chips" id="rests"></div></div>
     <div class="group"><span class="lab">누구와</span><input class="input" id="who" placeholder="이름 입력" enterkeyhint="done" autocomplete="off"><div class="chips" id="whos"></div><div class="recent" id="whos-recent"></div></div>
     <div class="group" id="g-amt" hidden><span class="lab">금액 · 내가 낸 금액</span><input class="input" id="amt" inputmode="numeric" placeholder="예: 9000" value="${esc(d.amount)}"></div>
     <div class="group" id="g-memo" hidden><span class="lab">메모</span><input class="input" id="memo" placeholder="한 줄 메모" value="${esc(d.memo)}"></div>
@@ -414,17 +414,18 @@ function recordUI(view) {
     return [...new Set(from.flatMap(m => m[key] || []))].filter(v => !d[key].includes(v)).slice(0, 10);
   };
   const picked = key => d[key].map(v => `<button class="chip on" data-remove="${key}" data-v="${esc(v)}" aria-label="${esc(v)} 빼기">${esc(v)} ✕</button>`).join('');
-  const recentRow = key => { const list = known(key); return list.length ? `<span class="t3 subtle">최근</span><div class="chips">${list.map(v => chip(key, v, false)).join('')}</div>` : ''; };
+  const suggest = (title, chips) => chips ? `<span class="t3 subtle">${title}</span><div class="chips">${chips}</div>` : '';
+  const recentRow = (title, key) => suggest(title, known(key).map(v => chip(key, v, false)).join(''));
   const paint = () => {
     $('#slots', el).innerHTML = SLOTS.map(s => chip('slot', s, d.slot === s)).join('');
     /* 주변 식당을 먼저 보여주고, 못 찾으면 최근에 간 곳 */
-    $('#rests', el).innerHTML = view.near === 'loading' ? '<span class="t2 muted">주변 식당 찾는 중…</span>'
-      : view.near?.length ? view.near.map(p => `<button class="chip ${d.restaurant === p.name ? 'on' : ''}" data-pick="restaurant" data-v="${esc(p.name)}">${esc(p.name)} <span class="subtle">${distLabel(p.distance)}</span></button>`).join('')
-      : rests.map(r => chip('restaurant', r, d.restaurant === r)).join('');
+    $('#rests', el).innerHTML = view.near === 'loading' ? suggest('내 근처 식당', '<span class="t3 muted">찾는 중…</span>')
+      : view.near?.length ? suggest('내 근처 식당', view.near.map(p => `<button class="chip ${d.restaurant === p.name ? 'on' : ''}" data-pick="restaurant" data-v="${esc(p.name)}">${esc(p.name)} <span class="subtle">${distLabel(p.distance)}</span></button>`).join(''))
+      : suggest('최근 간 식당', rests.map(r => chip('restaurant', r, d.restaurant === r)).join(''));
     $('#menus', el).innerHTML = picked('menus');
-    $('#menus-recent', el).innerHTML = recentRow('menus');
+    $('#menus-recent', el).innerHTML = recentRow('최근 먹은 메뉴', 'menus');
     $('#whos', el).innerHTML = picked('with');
-    $('#whos-recent', el).innerHTML = recentRow('with');
+    $('#whos-recent', el).innerHTML = recentRow('최근 함께한 사람', 'with');
     $('#alc', el).className = 'chip' + (d.alcohol ? ' on' : '');
   };
   /* 방금 먹은 식사를 새로 적을 때만. 지난 식사에는 지금 위치가 맞지 않는다 */
@@ -569,7 +570,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

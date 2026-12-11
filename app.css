@@ -193,3 +193,8 @@ button:disabled { color: var(--color-fg-disabled); cursor: default; }
 .prow { width: 100%; text-align: left; }
 .prow .main span:empty { display: none; }
 .btn:disabled { color: var(--color-fg-placeholder); }
+/* 주변 식당: 두 줄, 옆으로 넘김 */
+.rows2 { display: grid; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px; scrollbar-width: none; }
+.rows2::-webkit-scrollbar { display: none; }
+.rows2 > div { display: flex; gap: 8px; width: max-content; padding-right: 20px; }
+.rows2 .chip { flex: none; white-space: nowrap; }

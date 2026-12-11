@@ -396,14 +396,14 @@ function placeUI() {
 const distLabel = m => m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`;
 const locate = () => new Promise((ok, fail) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), fail, { timeout: 8000, maximumAge: 300000 }) : fail());
 
-/* 사진 찍은 곳(없으면 지금 있는 곳)에서 가까운 음식점·카페 3곳 */
+/* 사진 찍은 곳(없으면 지금 있는 곳)에서 가까운 음식점·카페 10곳 */
 async function nearbyPlaces(at) {
   const [here] = await Promise.all([at || locate(), loadKakao()]);
   const { maps } = window.kakao, { Status, SortBy, Places } = maps.services;
   const find = code => new Promise(ok => new Places().categorySearch(code, (data, status) => ok(status === Status.OK ? data : []),
-    { location: new maps.LatLng(here.latitude, here.longitude), radius: 500, sort: SortBy.DISTANCE, size: 5 }));
+    { location: new maps.LatLng(here.latitude, here.longitude), radius: 500, sort: SortBy.DISTANCE, size: 10 }));
   const found = (await Promise.all([find('FD6'), find('CE7')])).flat();
-  return found.sort((a, b) => a.distance - b.distance).slice(0, 3).map(p => ({ name: p.place_name, distance: Number(p.distance) }));
+  return found.sort((a, b) => a.distance - b.distance).slice(0, 10).map(p => ({ name: p.place_name, distance: Number(p.distance) }));
 }
 
 /* ---------- 기록: 사진만 있으면 저장 ---------- */
@@ -436,16 +436,18 @@ function recordUI(view) {
     return [...new Set(from.flatMap(m => m[key] || []))].filter(v => !d[key].includes(v)).slice(0, 10);
   };
   const picked = key => d[key].map(v => `<button class="chip on" data-remove="${key}" data-v="${esc(v)}" aria-label="${esc(v)} 빼기">${esc(v)} ✕</button>`).join('');
-  const suggest = (title, chips) => chips ? `<span class="t3 subtle">${title}</span><div class="chips">${chips}</div>` : '';
+  const suggest = (title, chips, cls = 'chips') => chips ? `<span class="t3 subtle">${title}</span><div class="${cls}">${chips}</div>` : '';
   const recentRow = (title, key) => suggest(title, known(key).map(v => chip(key, v, false)).join(''));
   const paint = () => {
     $('#slots', el).innerHTML = SLOTS.map(s => chip('slot', s, d.slot === s)).join('');
+    const scrolled = $('.rows2', el)?.scrollLeft || 0;
     /* 주변 식당을 먼저 보여주고, 못 찾으면 최근에 간 곳 */
     const nearTitle = d.gps ? '사진 찍은 곳 근처 식당' : '내 근처 식당';
     /* gps가 null이면 앨범 사진인데 위치가 없는 경우 */
     $('#rests', el).innerHTML = (d.gps === null ? '<p class="t2 muted" style="margin-bottom:12px">사진에 위치 정보가 없어요</p>' : '') + (view.near === 'loading' ? suggest(nearTitle, '<span class="t3 muted">찾는 중…</span>')
-      : view.near?.length ? suggest(nearTitle, view.near.map(p => `<button class="chip ${d.restaurant === p.name ? 'on' : ''}" data-pick="restaurant" data-v="${esc(p.name)}">${esc(p.name)} <span class="subtle">${distLabel(p.distance)}</span></button>`).join(''))
+      : view.near?.length ? suggest(nearTitle, [0, 1].map(row => `<div>${view.near.filter((_, i) => i % 2 === row).map(p => `<button class="chip ${d.restaurant === p.name ? 'on' : ''}" data-pick="restaurant" data-v="${esc(p.name)}">${esc(p.name)} <span class="subtle">${distLabel(p.distance)}</span></button>`).join('')}</div>`).join(''), 'rows2')
       : suggest('최근 간 식당', rests.map(r => chip('restaurant', r, d.restaurant === r)).join('')));
+    const rows = $('.rows2', el); if (rows) rows.scrollLeft = scrolled;
     $('#menus', el).innerHTML = picked('menus');
     $('#menus-recent', el).innerHTML = recentRow('최근 먹은 메뉴', 'menus');
     $('#whos', el).innerHTML = picked('with');
@@ -594,7 +596,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

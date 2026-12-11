@@ -126,3 +126,23 @@ input { font: inherit; color: inherit; }
 .splash.out { opacity: 0; pointer-events: none; }
 .splash img { width: 196px; }
 .toast { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); white-space: nowrap; background: var(--color-bg-neutral-solid); color: var(--color-fg-on-neutral-solid); padding: 10px 16px; border-radius: var(--radius-r1); font-size: var(--font-size-t3); z-index: 99; }
+
+/* 빈 항목 · 지난 날짜 추가 · 더 있음 표시 */
+.empty { color: var(--color-fg-neutral-subtle); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.cell.add { cursor: pointer; }
+.cell.add .ph { display: grid; place-items: center; color: var(--color-fg-placeholder); font-size: var(--font-size-t6); }
+.fan .more { position: absolute; left: 300px; top: 60px; color: var(--color-fg-neutral-muted); }
+.btn.group { display: block; margin-top: 32px; }
+[hidden] { display: none !important; }
+
+/* 월 선택 */
+.monthbtn { display: flex; align-items: center; gap: 4px; }
+.monthbtn svg { width: 20px; height: 20px; }
+#app .screen > .scroll { touch-action: pan-y; }
+.dim { position: absolute; inset: 0; z-index: 50; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; }
+.sheet { width: 100%; padding: 16px 20px calc(32px + env(safe-area-inset-bottom)); background: var(--color-bg-layer-default); border-radius: 16px 16px 0 0; }
+.yearrow { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 8px 0 20px; }
+.months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.months .chip { height: 52px; position: relative; }
+.months .chip.has::after { content: ""; position: absolute; left: calc(50% - 2px); bottom: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--color-fg-neutral); }
+button:disabled { color: var(--color-fg-disabled); cursor: default; }

@@ -473,6 +473,22 @@ $app.addEventListener('click', async e => {
   }
 });
 
+/* ---------- 자동 업데이트 ----------
+   서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
+   배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
+const APP_VERSION = 7;
+async function checkUpdate() {
+  try {
+    const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();
+    /* 기록 중이거나 화면이 열려 있으면 다음 기회에. 같은 버전으로는 한 번만 시도한다 */
+    if (!(v > APP_VERSION) || S.stack.length || sessionStorage.getItem('updated') === String(v)) return;
+    sessionStorage.setItem('updated', String(v));
+    location.replace(`${location.pathname}?v=${v}`);
+  } catch (e) { /* 오프라인이면 그대로 쓴다 */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+window.addEventListener('pageshow', checkUpdate);
+
 (async function init() {
   const splash = $('.splash');
   setTimeout(() => { splash?.classList.add('out'); setTimeout(() => splash?.remove(), 350); }, 900);

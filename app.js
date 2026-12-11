@@ -208,11 +208,14 @@ function summaryHTML() {
   const total = list.reduce((a, m) => a + (Number(m.amount) || 0), 0);
   const alc = new Set(list.filter(m => m.alcohol).map(m => dayKey(m.ts))).size;
   const rank = pick => { const c = {}; list.forEach(m => pick(m).forEach(k => { c[k] = (c[k] || 0) + 1; })); return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5); };
-  const sec = (title, items) => items.length ? `<div class="sec"><h3>${title}</h3>${items.map(([n, v]) => `<div class="row" style="cursor:default"><div class="main"><b>${esc(n)}</b></div><span class="t4 subtle">${v}번</span></div>`).join('')}</div>` : '';
+  /* 서브텍스트: 식당은 마지막으로 간 날, 사람은 세는 기간 */
+  const lastAt = name => { const d = new Date(Math.max(...list.filter(m => m.restaurant === name).map(m => m.ts))); return `마지막 ${d.getMonth() + 1}월 ${d.getDate()}일`; };
+  const span = week ? '이번 주' : S.y === now0.getFullYear() && S.m === now0.getMonth() ? '이번 달' : `${S.m + 1}월`;
+  const sec = (title, items, sub) => items.length ? `<div class="sec"><h3>${title}</h3>${items.map(([n, v]) => `<div class="row" style="cursor:default"><div class="main"><b>${esc(n)}</b><span class="t3 subtle">${sub(n)}</span></div><span class="t4 subtle">${v}번</span></div>`).join('')}</div>` : '';
   return `<div class="head">${week ? '<h1>이번 주</h1>' : monthButton('')}${week || S.y === now0.getFullYear() ? '' : `<span class="year t4">${S.y}</span>`}</div><div class="scroll">
   <div class="chips"><button class="chip ${week ? 'on' : ''}" data-period="week">주</button><button class="chip ${week ? '' : 'on'}" data-period="month">월</button></div>
   <div class="stats"><div><span class="t3 muted">식사</span><b>${list.length}끼</b></div><div><span class="t3 muted">지출</span><b>${won(total) || '0원'}</b></div><div><span class="t3 muted">술</span><b>${alc}일</b></div></div>
-  ${sec('자주 간 식당', rank(m => m.restaurant ? [m.restaurant] : []))}${sec('함께 많이 먹은 사람', rank(m => m.with || []))}
+  ${sec('자주 간 식당', rank(m => m.restaurant ? [m.restaurant] : []), lastAt)}${sec('함께 많이 먹은 사람', rank(m => m.with || []), () => span)}
   <p class="t2 subtle sec">적은 기록이 있는 항목만 보여요. 금액은 내가 낸 금액만 합산해요.</p></div>`;
 }
 
@@ -491,7 +494,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

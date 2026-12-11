@@ -11,12 +11,20 @@ const ICON = {
   summary: svg('M3 11h4.5v10H3zM9.75 3h4.5v18h-4.5zM16.5 8H21v13h-4.5z'),
   group: svg('M4.25 4h5.5v5.5h-5.5zM2 20v-6l2.5-2.5h5L12 14v6zM14.25 4h5.5v5.5h-5.5zM12.75 20v-6.8l1.75-1.7h5L22 14v6z'),
   camera: line('M3 7h4.5L9 4.5h6L16.5 7H21v13H3zM12 9.5a4 4 0 1 0 0 8a4 4 0 1 0 0-8z'),
-  down: line('M6 9.5l6 6l6-6'), back: line('M15 4l-8 8l8 8'), prev: line('M14.5 6l-6 6l6 6'), next: line('M9.5 6l6 6l-6 6'), close: line('M5 5l14 14M19 5L5 19'),
+  down: svg('M6 9h12l-6 7.5z'), gear: line('M19.27 9.78L21.85 10.26L21.85 13.74L19.27 14.22L18.71 15.57L20.19 17.74L17.74 20.19L15.57 18.71L14.22 19.27L13.74 21.85L10.26 21.85L9.78 19.27L8.43 18.71L6.26 20.19L3.81 17.74L5.29 15.57L4.73 14.22L2.15 13.74L2.15 10.26L4.73 9.78L5.29 8.43L3.81 6.26L6.26 3.81L8.43 5.29L9.78 4.73L10.26 2.15L13.74 2.15L14.22 4.73L15.57 5.29L17.74 3.81L20.19 6.26L18.71 8.43ZM12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8z'), pencil: line('M4 20L5 15.5L16 4.5L19.5 8L8.5 19ZM13.8 6.7L17.3 10.2'), back: line('M15 4l-8 8l8 8'), prev: line('M14.5 6l-6 6l6 6'), next: line('M9.5 6l6 6l-6 6'), close: line('M5 5l14 14M19 5L5 19'),
 };
 const SLOTS = ['아침', '점심', '저녁', '간식'];
 const nameOf = m => m.restaurant || '식당 미입력';
 const mealSlot = m => m.slot || slotOf(m.ts);
 const bg = url => `style="background-image:url(${url})"`;
+const WDE = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const COLORS = ['pink', 'lavender', 'blue'];
+const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+/* 사진이 있으면 사진, 없으면 기록마다 정해진 색 (+그림) */
+const media = (m, cls, art = true, inner = '') => m.photo ? `<div class="${cls}" ${bg(m.photo)}>${inner}</div>` : `<div class="${cls} noimg ${COLORS[hash(m.id) % 3]}">${art ? ART[(hash(m.id) >>> 3) % 3] : ''}${inner}</div>`;
+const ymd = ts => toLocalInput(ts).slice(0, 10);
+const HOUR = { 아침: 8, 점심: 12, 간식: 15, 저녁: 19 };
+const tsFrom = (day, slot) => Math.min(new Date(`${day}T${String(HOUR[slot]).padStart(2, '0')}:00`).getTime(), Date.now());
 
 /* ---------- 저장소 (IndexedDB) ---------- */
 const DB = {
@@ -48,7 +56,7 @@ const won = n => (n == null || n === '') ? '' : Number(n).toLocaleString('ko-KR'
 const hm = ts => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 function slotOf(ts) { const h = new Date(ts).getHours(); if (h >= 4 && h < 11) return '아침'; if (h >= 11 && h < 15) return '점심'; if (h >= 15 && h < 17) return '간식'; return '저녁'; }
 function toLocalInput(ts) { const d = new Date(ts); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
-function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; $app.appendChild(t); setTimeout(() => t.remove(), 2200); }
+function toast(msg) { $app.querySelectorAll('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; $app.appendChild(t); setTimeout(() => t.remove(), 2200); }
 const mealsOfMonth = () => S.meals.filter(m => { const d = new Date(m.ts); return d.getFullYear() === S.y && d.getMonth() === S.m; });
 const byDay = list => { const g = new Map(); list.slice().sort((a, b) => a.ts - b.ts).forEach(m => { const k = dayKey(m.ts); if (!g.has(k)) g.set(k, []); g.get(k).push(m); }); return g; };
 
@@ -98,7 +106,7 @@ async function fromFile(file) {
 /* ---------- 화면 그리기 ---------- */
 const iconBtn = (act, icon, label) => `<button class="iconbtn" data-act="${act}" aria-label="${label}">${ICON[icon]}</button>`;
 const monthButton = size => `<button class="monthbtn" data-act="picker" aria-label="다른 달 고르기"><h1 class="${size}">${S.m + 1}월</h1>${ICON.down}</button>`;
-const monthHead = () => `<div class="head">${monthButton('month')}<span class="year t4">${S.y}</span><span class="grow"></span><button class="txt" data-act="settings">설정</button></div>`;
+const monthHead = () => `<div class="head">${monthButton('month')}${S.y === now0.getFullYear() ? '' : `<span class="year t4">${S.y}</span>`}<span class="grow"></span><button class="record" data-act="add">${ICON.pencil}기록하기</button><button class="iconbtn" data-act="settings" aria-label="설정">${ICON.gear}</button></div>`;
 const topView = () => S.stack[S.stack.length - 1];
 const dateLabel = ts => { const d = new Date(ts); return `${d.getFullYear() === now0.getFullYear() ? '' : d.getFullYear() + '년 '}${d.getMonth() + 1}월 ${d.getDate()}일`; };
 const dayMeals = key => S.meals.filter(m => dayKey(m.ts) === key).sort((a, b) => a.ts - b.ts);
@@ -129,13 +137,13 @@ function render() {
   const main = document.createElement('div'); main.className = 'screen';
   main.innerHTML = ({ home: homeHTML, find: findHTML, summary: summaryHTML, group: groupHTML })[S.tab]();
   $app.appendChild(main);
-  const tabs = document.createElement('nav'); tabs.className = 'tabbar';
-  tabs.innerHTML = [['home', '홈'], ['find', '찾기'], ['summary', '요약'], ['group', '그룹']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${ICON[k]}${l}</button>`).join('');
+  const tabs = document.createElement('nav'); tabs.className = S.tab === 'home' ? 'tabbar with-cam' : 'tabbar';
+  tabs.innerHTML = [['home', '홈'], ['find', '찾기'], ['summary', '요약'], ['group', '그룹']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-label="${l}">${ICON[k]}</button>`).join('');
   $app.appendChild(tabs);
   if (S.tab === 'home') { const f = document.createElement('button'); f.className = 'fab'; f.dataset.act = 'camera'; f.setAttribute('aria-label', '촬영'); f.innerHTML = ICON.camera; $app.appendChild(f); }
   if (S.tab === 'find') bindFind(main);
   const v = topView();
-  if (v) ({ camera: cameraUI, record: recordUI, detail: detailUI, list: listUI, settings: settingsUI, picker: pickerUI })[v.name](v);
+  if (v) ({ camera: cameraUI, record: recordUI, detail: detailUI, list: listUI, settings: settingsUI, picker: pickerUI, add: addUI })[v.name](v);
   syncHistory();
 }
 
@@ -153,7 +161,7 @@ function calendarHTML() {
   for (let d = 1; d <= last; d++) {
     const k = `${S.y}-${S.m + 1}-${d}`; const ms = g.get(k);
     const past = !ms && new Date(S.y, S.m, d).getTime() <= now;
-    cells += `<div class="cell ${ms ? 'has' : ''} ${past ? 'add' : ''} ${k === today ? 'today' : ''}" ${ms ? `data-day="${k}"` : ''} ${past ? `data-add="${d}"` : ''}><span class="d">${d}</span><div class="ph" ${ms ? bg(ms[0].photo) : ''}>${past ? '+' : ''}</div></div>`;
+    cells += `<div class="cell ${ms ? 'has' : ''} ${past ? 'add' : ''} ${k === today ? 'today' : ''}" ${ms ? `data-day="${k}"` : ''} ${past ? `data-add="${ymd(new Date(S.y, S.m, d, 12).getTime())}"` : ''}><span class="d">${d}</span>${ms ? media(ms.find(m => m.photo) || ms[0], 'ph', false) : `<div class="ph">${past ? '+' : ''}</div>`}</div>`;
   }
   return `<div class="weekdays">${WD.map(w => `<span>${w}</span>`).join('')}</div><div class="grid">${cells}</div>`;
 }
@@ -163,8 +171,8 @@ function timelineHTML() {
   const rots = [-4, 1, 5], xs = [0, 92, 184];
   return [...g.keys()].reverse().map(k => {
     const ms = g.get(k); const d = new Date(ms[0].ts);
-    const title = (k === today ? '오늘 · ' : '') + `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
-    const pols = ms.slice(0, 3).map((m, i) => `<div class="pol" data-i="${i}" style="left:${xs[i]}px;transform:rotate(${rots[i]}deg);z-index:${i}"><div class="p" ${bg(m.photo)}></div></div>`).join('');
+    const title = k === today ? 'Today' : `${d.getDate()} <span>${WDE[d.getDay()]}</span>`;
+    const pols = ms.slice(0, 3).map((m, i) => `<div class="pol" data-i="${i}" style="left:${xs[i]}px;transform:rotate(${rots[i]}deg);z-index:${i}">${media(m, 'p')}</div>`).join('');
     return `<div class="day" data-day="${k}"><h3>${title}</h3><div class="fan">${pols}${ms.length > 3 ? `<span class="more t4">+${ms.length - 3}</span>` : ''}</div></div>`;
   }).join('') || (ym(S.y, S.m) === thisMonth() ? '<p class="empty-msg t3">이번 달 기록이 아직 없어요.<br>아래 카메라 버튼으로 첫 식사를 남겨보세요.</p>' : '<p class="empty-msg t3">이 달에는 기록이 없어요.<br>달력의 +를 눌러 지난 식사를 남길 수 있어요.</p>');
 }
@@ -174,7 +182,7 @@ const FIND = [['restaurant', '식당'], ['menu', '메뉴'], ['with', '누구와'
 const keysOf = (m, by) => ({ restaurant: m.restaurant ? [m.restaurant] : [], menu: m.menus, with: m.with || [], date: [dateLabel(m.ts)] })[by];
 const newest = () => S.meals.slice().sort((a, b) => b.ts - a.ts);
 const listMeals = v => newest().filter(m => keysOf(m, v.by).includes(v.key));
-const mealRow = (m, attrs, title, sub, trail = '') => `<div class="row" ${attrs}><div class="thumb" ${bg(m.photo)}></div><div class="main"><b>${title}</b><span class="t3 muted">${sub}</span></div><span class="t4 subtle">${trail}</span></div>`;
+const mealRow = (m, attrs, title, sub, trail = '') => `<div class="row" ${attrs}>${media(m, 'thumb')}<div class="main"><b>${title}</b><span class="t3 muted">${sub}</span></div><span class="t4 subtle">${trail}</span></div>`;
 function findRows() {
   const g = new Map();
   newest().forEach(m => keysOf(m, S.find).forEach(k => { if (!g.has(k)) g.set(k, []); g.get(k).push(m); }));
@@ -223,9 +231,9 @@ function settingsUI() {
   $('#restore', el).onchange = async e => {
     try {
       const list = JSON.parse(await e.target.files[0].text());
-      const ok = list.filter(m => m && m.id && Number.isFinite(m.ts) && /^data:image\//.test(m.photo) && !/["')\s]/.test(m.photo.slice(0, 40)));
-      if (!ok.length) return toast('사진이 있는 기록이 없어요');
-      for (const m of ok) await DB.put({ ...m, id: String(m.id).replace(/[^\w-]/g, ''), photo: m.photo.replace(/["'()\\\s]/g, ''), restaurant: String(m.restaurant || ''), menus: [].concat(m.menus || []).map(String), with: [].concat(m.with || []).map(String), amount: m.amount ? Math.abs(Number(m.amount)) || null : null, slot: SLOTS.includes(m.slot) ? m.slot : slotOf(m.ts), memo: String(m.memo || ''), alcohol: !!m.alcohol });
+      const ok = list.filter(m => m && m.id && Number.isFinite(m.ts) && (!m.photo || /^data:image\//.test(m.photo)));
+      if (!ok.length) return toast('불러올 기록이 없어요');
+      for (const m of ok) await DB.put({ ...m, id: String(m.id).replace(/[^\w-]/g, ''), approx: !!m.approx, photo: String(m.photo || '').replace(/["'()\\\s]/g, ''), restaurant: String(m.restaurant || ''), menus: [].concat(m.menus || []).map(String), with: [].concat(m.with || []).map(String), amount: m.amount ? Math.abs(Number(m.amount)) || null : null, slot: SLOTS.includes(m.slot) ? m.slot : slotOf(m.ts), memo: String(m.memo || ''), alcohol: !!m.alcohol });
       S.meals = await DB.all(); render(); toast(`${ok.length}개를 불러왔어요`);
     } catch (err) { toast('파일을 읽을 수 없어요'); }
   };
@@ -254,29 +262,50 @@ async function startStream(el) {
   }
 }
 function stopStream() { if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; } }
-function openDraft(photo, ts, fromExif) {
+function openDraft(photo, ts, exact) {
   stopStream();
-  S.draft = { photo, ts, fromExif, slot: slotOf(ts), restaurant: '', menus: [], with: [], amount: '', alcohol: false, memo: '' };
-  if (topView()?.name === 'camera') S.stack.pop();
+  S.draft = { photo, ts, fromExif: exact, exact, approx: false, slot: slotOf(ts), restaurant: '', menus: [], with: [], amount: '', alcohol: false, memo: '' };
+  if (['camera', 'add'].includes(topView()?.name)) S.stack.pop();
   push({ name: 'record' });
 }
-/* 지난 날짜의 + : 앨범에서 고르고, 촬영 시각이 없으면 그 날짜 낮 12시로 둔다 */
-function pickForDay(day) {
+/* 사진 없이 적기 */
+function openManual(day) {
+  const slot = day === ymd(Date.now()) ? slotOf(Date.now()) : '점심';
+  S.draft = { photo: '', ts: tsFrom(day, slot), slot, slotPicked: true, approx: false, restaurant: '', menus: [], with: [], amount: '', alcohol: false, memo: '' };
+  if (topView()?.name === 'add') S.stack.pop();
+  push({ name: 'record', before: '' });
+}
+function pickImage(done) {
   const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; input.hidden = true; document.body.appendChild(input);
-  const date = new Date(S.y, S.m, day, 12).getTime();
   input.oncancel = () => input.remove();
-  input.onchange = async () => { const f = input.files[0]; input.remove(); if (!f) return; try { const r = await fromFile(f); openDraft(r.photo, r.fromExif ? r.ts : Math.min(date, Date.now()), r.fromExif); } catch (err) { toast('사진을 열 수 없어요'); } };
+  input.onchange = async () => { const f = input.files[0]; input.remove(); if (!f) return; try { done(await fromFile(f)); } catch (err) { toast('사진을 열 수 없어요'); } };
   input.click();
 }
+/* 지난 식사 기록하기: 날짜를 고르고 앨범 또는 사진 없이 */
+function addUI(v) {
+  const today = ymd(Date.now()), yest = ymd(Date.now() - 864e5);
+  v.day = v.day || today;
+  const el = document.createElement('div'); el.className = 'dim';
+  const custom = v.day !== today && v.day !== yest;
+  el.innerHTML = `<div class="sheet"><h2 class="t6">지난 식사 기록하기</h2><span class="lab">언제 먹었나요?</span>
+  <div class="chips"><button class="chip ${v.day === today ? 'on' : ''}" data-day-pick="${today}">오늘</button><button class="chip ${v.day === yest ? 'on' : ''}" data-day-pick="${yest}">어제</button><label class="chip date ${custom ? 'on' : ''}">${custom ? dateLabel(new Date(v.day + 'T12:00').getTime()) : '날짜 선택'}<input type="date" id="day" max="${today}" value="${v.day}"></label></div>
+  <button class="btn" id="album-add">앨범에서 사진 고르기</button><button class="btn weak" id="manual">사진 없이 적기</button></div>`;
+  $app.appendChild(el);
+  $('#day', el).onchange = e => { if (e.target.value && e.target.value <= today) { v.day = e.target.value; render(); } };
+  $('#album-add', el).onclick = () => pickImage(r => openDraft(r.photo, r.fromExif ? r.ts : tsFrom(v.day, '점심'), r.fromExif));
+  $('#manual', el).onclick = () => openManual(v.day);
+  el.addEventListener('click', e => { const c = e.target.closest('[data-day-pick]'); if (c) { v.day = c.dataset.dayPick; return render(); } if (e.target === el) back(); });
+}
 function openEdit(m, focus) {
-  S.draft = { id: m.id, photo: m.photo, ts: m.ts, slot: mealSlot(m), slotPicked: mealSlot(m) !== slotOf(m.ts), restaurant: m.restaurant || '', menus: [...m.menus], with: [...(m.with || [])], amount: m.amount == null ? '' : String(m.amount), alcohol: !!m.alcohol, memo: m.memo || '' };
+  S.draft = { id: m.id, photo: m.photo || '', approx: !!m.approx, ts: m.ts, slot: mealSlot(m), slotPicked: mealSlot(m) !== slotOf(m.ts), restaurant: m.restaurant || '', menus: [...m.menus], with: [...(m.with || [])], amount: m.amount == null ? '' : String(m.amount), alcohol: !!m.alcohol, memo: m.memo || '' };
   push({ name: 'record', focus, before: JSON.stringify(S.draft) });
 }
 async function saveDraft() {
   const d = S.draft, view = topView(); if (!d || view.saving) return;
   if (d.ts > Date.now() + 5 * 60000) return toast('아직 오지 않은 시각이에요');
+  if (!d.photo && !d.restaurant.trim() && !d.menus.length) return toast('메뉴나 식당 중 하나는 적어주세요');
   view.saving = true;
-  const meal = { id: d.id || String(Date.now()) + Math.random().toString(16).slice(2, 6), ts: d.ts, slot: d.slot, restaurant: d.restaurant.trim(), menus: d.menus, with: d.with, amount: Number(d.amount) || null, alcohol: d.alcohol, memo: d.memo.trim(), photo: d.photo };
+  const meal = { id: d.id || String(Date.now()) + Math.random().toString(16).slice(2, 6), ts: d.ts, slot: d.slot, restaurant: d.restaurant.trim(), menus: d.menus, with: d.with, amount: Number(d.amount) || null, alcohol: d.alcohol, memo: d.memo.trim(), photo: d.photo, approx: d.approx };
   try { await DB.put(meal); S.meals = await DB.all(); }
   catch (e) { view.saving = false; return toast('저장하지 못했어요. 다시 눌러주세요'); }
   S.draft = null; S.stack.pop();
@@ -294,10 +323,11 @@ function recordUI(view) {
   const rests = [...new Set(recent.map(m => m.restaurant).filter(Boolean))].slice(0, 3);
   const el = document.createElement('div'); el.className = 'screen rec';
   el.innerHTML = `<div class="head">${iconBtn('back', 'close', '닫기')}<h2>${edit ? '식사 수정' : '식사 기록'}</h2></div>
-  <div class="scroll photo-first">
-    <div class="preview" ${bg(d.photo)}></div>
-    <p class="t2 muted" style="margin:8px 0">${edit ? '먹은 시각' : d.fromExif ? '사진에서 시각을 가져왔어요' : '틀리면 시각을 고쳐주세요'}</p>
-    <input class="input" id="ts" type="datetime-local" value="${toLocalInput(d.ts)}" max="${toLocalInput(Date.now())}">
+  <div class="scroll ${d.photo ? 'photo-first' : ''}">
+    ${d.photo ? `<div class="preview" ${bg(d.photo)}></div>` : ''}
+    ${d.photo ? `<p class="t2 muted" style="margin:8px 0">${edit ? '먹은 시각' : d.fromExif ? '사진에서 시각을 가져왔어요' : '틀리면 시각을 고쳐주세요'}</p>
+    <input class="input" id="ts" type="datetime-local" value="${toLocalInput(d.ts)}" max="${toLocalInput(Date.now())}">` : `<span class="lab">언제</span><input class="input" id="date" type="date" value="${ymd(d.ts)}" max="${ymd(Date.now())}">`}
+    ${d.exact ? '' : '<div class="chips" style="margin-top:8px"><button class="chip" id="approx">날짜는 대략이에요</button></div>'}
     <div class="group"><span class="lab">끼니</span><div class="chips" id="slots"></div></div>
     <div class="group"><span class="lab">식당</span><input class="input" id="rest" placeholder="식당 이름 입력" value="${esc(d.restaurant)}" autocomplete="off"><div class="chips" id="rests"></div></div>
     <div class="group"><span class="lab">메뉴</span><div class="addline"><input class="input" id="menu" placeholder="메뉴 이름 입력" autocomplete="off"><button class="chip" data-act="add-menu">추가</button></div><div class="chips" id="menus" style="margin-top:8px"></div></div>
@@ -307,7 +337,7 @@ function recordUI(view) {
     <div class="group"><span class="lab">더 적기 (선택)</span><div class="chips"><button class="chip add" data-open="amt">+ 금액</button><button class="chip add" data-open="memo">+ 메모</button><button class="chip" id="alc">술</button></div></div>
     ${edit ? '<button class="btn critical group" data-act="delete">이 기록 삭제</button>' : ''}
   </div>
-  <div class="bottom"><button class="btn" data-act="save">저장</button></div>`;
+  <div class="bottom">${d.photo ? '' : '<p class="t2 muted">메뉴나 식당 중 하나는 적어주세요</p>'}<button class="btn" data-act="save">저장</button></div>`;
   $app.appendChild(el);
   const chip = (key, value, on) => `<button class="chip ${on ? 'on' : ''}" data-pick="${key}" data-v="${esc(value)}">${esc(value)}</button>`;
   const known = key => [...new Set([...recent.flatMap(m => m[key] || []), ...d[key]])].slice(0, 8);
@@ -317,9 +347,12 @@ function recordUI(view) {
     $('#menus', el).innerHTML = known('menus').map(m => chip('menus', m, d.menus.includes(m))).join('');
     $('#whos', el).innerHTML = known('with').map(w => chip('with', w, d.with.includes(w))).join('');
     $('#alc', el).className = 'chip' + (d.alcohol ? ' on' : '');
+    const ap = $('#approx', el); if (ap) ap.className = 'chip' + (d.approx ? ' on' : '');
   };
   paint();
-  $('#ts', el).oninput = e => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) { d.ts = t; if (!d.slotPicked) d.slot = slotOf(t); paint(); } };
+  if (d.photo) $('#ts', el).oninput = e => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) { d.ts = t; if (!d.slotPicked) d.slot = slotOf(t); paint(); } };
+  else $('#date', el).onchange = e => { if (e.target.value) d.ts = tsFrom(e.target.value, d.slot); };
+  if ($('#approx', el)) $('#approx', el).onclick = () => { d.approx = !d.approx; paint(); };
   $('#rest', el).oninput = e => { d.restaurant = e.target.value; paint(); };
   $('#amt', el).oninput = e => { d.amount = e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9); };
   $('#memo', el).oninput = e => { d.memo = e.target.value; };
@@ -346,7 +379,7 @@ function recordUI(view) {
   if (target) requestAnimationFrame(() => { const x = $(target, el); x.scrollIntoView({ block: 'center' }); x.focus(); });
   el.addEventListener('click', e => {
     const c = e.target.closest('[data-pick]'); if (!c) return; const k = c.dataset.pick, v = c.dataset.v;
-    if (k === 'slot') { d.slot = v; d.slotPicked = true; }
+    if (k === 'slot') { d.slot = v; d.slotPicked = true; if (!d.photo) d.ts = tsFrom(ymd(d.ts), v); }
     else if (k === 'restaurant') { d.restaurant = d.restaurant === v ? '' : v; $('#rest', el).value = d.restaurant; }
     else d[k] = d[k].includes(v) ? d[k].filter(x => x !== v) : [...d[k], v];
     paint();
@@ -361,8 +394,8 @@ function detailUI(view) {
   const el = document.createElement('div'); el.className = 'screen detail';
   const empty = (key, label) => `<button class="empty" data-edit="${key}">${label}</button>`;
   el.innerHTML = `<div class="head">${iconBtn('back', 'back', '뒤로')}<h2 class="grow">${dateLabel(d)} ${WD[d.getDay()]}요일</h2><button class="txt" data-edit="">수정</button></div>
-  <div class="scroll photo-first"><div class="pager" id="pager">${ms.map(m => `<div class="bigpol"><div class="p" ${bg(m.photo)}></div><div class="cap"><div class="t3 muted">${m.restaurant ? esc(m.restaurant) : empty('restaurant', '+ 식당')} · ${mealSlot(m)} · ${hm(m.ts)}</div><div class="t">${m.menus.length ? esc(m.menus.join(', ')) : empty('menu', '+ 메뉴')}</div></div></div>`).join('')}</div>
-  <div class="dots" id="dots" ${ms.length > 1 ? '' : 'hidden'}>${ms.map(() => '<i></i>').join('')}</div><div class="info" id="info"></div></div>`;
+  <div class="scroll photo-first"><div class="pager" id="pager">${ms.map(m => `<div class="bigpol">${media(m, 'p', true, m.photo ? '' : '<button class="chip addphoto" data-photo>+ 사진</button>')}<div class="cap"><div class="t3 muted">${m.restaurant ? esc(m.restaurant) : empty('restaurant', '+ 식당')} · ${mealSlot(m)} · ${m.approx ? `${d.getMonth() + 1}월 ${d.getDate()}일쯤` : m.photo ? hm(m.ts) : `${d.getMonth() + 1}월 ${d.getDate()}일`}</div><div class="t">${m.menus.length ? esc(m.menus.join(', ')) : empty('menu', '+ 메뉴')}</div></div></div>`).join('')}</div>
+  <div class="dots" id="dots" ${ms.length > 1 ? '' : 'hidden'}>${ms.map(() => '<i></i>').join('')}</div><div class="info" id="info"></div><button class="btn weak more-add" data-more>+ 이 날 식사 추가</button></div>`;
   $app.appendChild(el);
   const info = i => {
     const m = ms[i]; cur = i; view.id = m.id;
@@ -374,7 +407,11 @@ function detailUI(view) {
   pager.scrollLeft = cur * pager.clientWidth;
   info(cur);
   pager.addEventListener('scroll', () => { const i = Math.round(pager.scrollLeft / pager.clientWidth); if (i !== cur && ms[i]) info(i); }, { passive: true });
-  el.addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) openEdit(ms[cur], b.dataset.edit); });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-edit]'); if (b) return openEdit(ms[cur], b.dataset.edit);
+    if (e.target.closest('[data-more]')) return push({ name: 'add', day: ymd(d.getTime()) });
+    if (e.target.closest('[data-photo]')) { const m = ms[cur]; pickImage(async r => { try { await DB.put({ ...m, photo: r.photo }); S.meals = await DB.all(); render(); toast('사진을 넣었어요'); } catch (err) { toast('저장하지 못했어요'); } }); }
+  });
 }
 
 /* ---------- 월 이동: 좌우로 밀기, 또는 월을 눌러 한 번에 고르기 ---------- */
@@ -415,7 +452,7 @@ $app.addEventListener('click', async e => {
   if (t.dataset.mode) { S.mode = t.dataset.mode; return render(); }
   if (t.dataset.find) { S.find = t.dataset.find; return render(); }
   if (t.dataset.period) { S.period = t.dataset.period; return render(); }
-  if (t.dataset.add) return pickForDay(+t.dataset.add);
+  if (t.dataset.add) return push({ name: 'add', day: t.dataset.add });
   if (t.dataset.list) return push({ name: 'list', by: S.find, key: t.dataset.list });
   if (t.dataset.day) {
     const i = e.target.closest('.pol')?.dataset.i;
@@ -423,6 +460,7 @@ $app.addEventListener('click', async e => {
   }
   switch (t.dataset.act) {
     case 'camera': push({ name: 'camera' }); break;
+    case 'add': push({ name: 'add' }); break;
     case 'settings': push({ name: 'settings' }); break;
     case 'picker': push({ name: 'picker' }); break;
     case 'back': back(); break;

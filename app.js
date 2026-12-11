@@ -164,7 +164,7 @@ function render() {
   if (S.tab === 'home') { const f = document.createElement('button'); f.className = 'fab'; f.dataset.act = 'camera'; f.setAttribute('aria-label', '촬영'); f.innerHTML = ICON.camera; $app.appendChild(f); }
   if (S.tab === 'find') bindFind(main);
   const v = topView();
-  if (v) ({ camera: cameraUI, record: recordUI, detail: detailUI, list: listUI, settings: settingsUI, picker: pickerUI, add: addUI, place: placeUI })[v.name](v);
+  if (v) ({ camera: cameraUI, record: recordUI, detail: detailUI, list: listUI, settings: settingsUI, picker: pickerUI, add: addUI, place: placeUI, map: mapUI })[v.name](v);
   syncHistory();
 }
 
@@ -357,7 +357,7 @@ function placeUI() {
   const d = S.draft; if (!d) return;
   const el = document.createElement('div'); el.className = 'screen rec place';
   el.innerHTML = `<div class="head">${iconBtn('back', 'back', '뒤로')}<h2>식당 검색</h2></div>
-  <div class="scroll"><input class="input" id="pq" placeholder="식당 이름 입력" value="${esc(d.restaurant)}" enterkeyhint="search" autocomplete="off"><p class="t2 muted" id="plabel"></p><div id="plist"></div></div>
+  <div class="scroll"><input class="input" id="pq" placeholder="식당 이름 입력" value="${esc(d.restaurant)}" enterkeyhint="search" autocomplete="off"><button class="btn weak" id="pmap" style="margin-top:8px">지도에서 고르기</button><p class="t2 muted" id="plabel"></p><div id="plist"></div></div>
   <div class="bottom"><p class="t2 muted">찾는 곳이 없으면 적은 이름 그대로 저장해요</p><button class="btn weak" id="puse"></button></div>`;
   $app.appendChild(el);
   const input = $('#pq', el), label = $('#plabel', el), list = $('#plist', el), use = $('#puse', el);
@@ -385,6 +385,7 @@ function placeUI() {
   input.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
   input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); input.blur(); clearTimeout(timer); search(); } };
   use.onclick = () => choose(input.value.trim());
+  $('#pmap', el).onclick = () => push({ name: 'map' });
   list.onclick = e => { const b = e.target.closest('[data-name]'); if (b) choose(b.dataset.name); };
   search();
   if (!d.restaurant) input.focus();
@@ -404,6 +405,60 @@ async function nearbyPlaces(at) {
     { location: new maps.LatLng(here.latitude, here.longitude), radius: 500, sort: SortBy.DISTANCE, size: 10 }));
   const found = (await Promise.all([find('FD6'), find('CE7')])).flat();
   return found.sort((a, b) => a.distance - b.distance).slice(0, 10).map(p => ({ name: p.place_name, distance: Number(p.distance) }));
+}
+
+/* 지도에서 고르기: 지도를 옮기거나 확대하면 보이는 범위의 음식점·카페를 다시 찍는다 */
+function mapUI() {
+  const d = S.draft; if (!d) return;
+  const el = document.createElement('div'); el.className = 'screen rec mapview';
+  el.innerHTML = `<div class="head">${iconBtn('back', 'back', '뒤로')}<h2>지도에서 고르기</h2></div><div id="map"></div>
+  <div class="bottom"><div class="picked"><b id="mname">지도에서 식당을 눌러주세요</b><p class="t3 muted" id="msub">지도를 옮기거나 확대할 수 있어요</p></div><button class="btn" id="mok" disabled>이 식당으로 입력</button></div>`;
+  $app.appendChild(el);
+  const box = $('#map', el), ok = $('#mok', el);
+  let chosen = null, pins = [], seq = 0;
+  /* 검색 화면까지 함께 닫고 기록 화면으로 */
+  ok.onclick = () => { if (!chosen) return; d.restaurant = chosen.place_name; S.stack.pop(); back(); };
+  const fail = () => { $('#mname', el).textContent = '지도를 불러오지 못했어요'; $('#msub', el).textContent = '뒤로 가서 이름으로 검색해 주세요'; };
+  Promise.all([d.gps || locate().catch(() => null), loadKakao()]).then(([here]) => {
+    if (!el.isConnected) return;
+    const { maps } = window.kakao, { Status, Places } = maps.services;
+    const at = here || { latitude: 37.5665, longitude: 126.978 };
+    const map = new maps.Map(box, { center: new maps.LatLng(at.latitude, at.longitude), level: 2 });
+    map.addControl(new maps.ZoomControl(), maps.ControlPosition.RIGHT);
+    el.kakaoMap = map;
+    const select = (p, pin) => {
+      chosen = p; ok.disabled = false;
+      box.querySelectorAll('.pin.on').forEach(x => x.classList.remove('on')); pin.classList.add('on');
+      $('#mname', el).textContent = p.place_name;
+      $('#msub', el).textContent = [p.category_name.split(' > ')[1] || p.category_group_name, p.road_address_name || p.address_name].filter(Boolean).join(' · ');
+    };
+    const draw = list => {
+      pins.forEach(o => o.setMap(null));
+      const used = [], proj = map.getProjection();
+      pins = list.map(p => {
+        const pos = new maps.LatLng(p.y, p.x), xy = proj.containerPointFromCoords(pos);
+        const on = chosen?.id === p.id;
+        /* 이름이 겹치면 점만 보여준다. 확대하면 이름이 더 나온다 */
+        const free = !used.some(u => Math.abs(u.x - xy.x) < 80 && Math.abs(u.y - xy.y) < 28);
+        if (free) used.push(xy);
+        const pin = document.createElement('button');
+        pin.className = `pin${on ? ' on' : ''}${free ? '' : ' dot'}`;
+        pin.setAttribute('aria-label', p.place_name);
+        pin.innerHTML = `<i></i><span>${esc(p.place_name)}</span>`;
+        pin.onclick = () => select(p, pin);
+        const o = new maps.CustomOverlay({ position: pos, content: pin, yAnchor: 0, clickable: true, zIndex: on ? 2 : 1 });
+        o.setMap(map); return o;
+      });
+    };
+    const find = code => new Promise(res => new Places().categorySearch(code, (data, status) => res(status === Status.OK ? data : []), { bounds: map.getBounds(), size: 15 }));
+    const refresh = async () => {
+      const mine = ++seq;
+      const list = (await Promise.all([find('FD6'), find('CE7')])).flat();
+      if (mine === seq && el.isConnected) draw(list);
+    };
+    maps.event.addListener(map, 'idle', refresh);
+    refresh();
+  }).catch(fail);
 }
 
 /* ---------- 기록: 사진만 있으면 저장 ---------- */
@@ -596,7 +651,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

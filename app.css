@@ -198,3 +198,14 @@ button:disabled { color: var(--color-fg-disabled); cursor: default; }
 .rows2::-webkit-scrollbar { display: none; }
 .rows2 > div { display: flex; gap: 8px; width: max-content; padding-right: 20px; }
 .rows2 .chip { flex: none; white-space: nowrap; }
+/* 지도에서 고르기 */
+#map { flex: 1; min-height: 0; background: var(--color-bg-neutral-weak); touch-action: none; }
+.picked { padding-bottom: 4px; }
+.picked b { display: block; font-size: var(--font-size-t5); }
+.pin { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; margin-top: -13px; }
+.pin i { width: 14px; height: 14px; border-radius: 50%; background: var(--color-fg-neutral-subtle); border: 2px solid #fff; }
+.pin span { font-size: var(--font-size-t2); font-weight: var(--font-weight-medium); white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.pin.dot span { display: none; }
+.pin.on { margin-top: -17px; }
+.pin.on i { width: 22px; height: 22px; background: var(--color-fg-neutral); }
+.pin.on span { display: block; font-weight: var(--font-weight-bold); }

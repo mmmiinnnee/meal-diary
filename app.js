@@ -143,7 +143,7 @@ function render() {
   if (S.tab === 'home') { const f = document.createElement('button'); f.className = 'fab'; f.dataset.act = 'camera'; f.setAttribute('aria-label', '촬영'); f.innerHTML = ICON.camera; $app.appendChild(f); }
   if (S.tab === 'find') bindFind(main);
   const v = topView();
-  if (v) ({ camera: cameraUI, record: recordUI, detail: detailUI, list: listUI, settings: settingsUI, picker: pickerUI, add: addUI })[v.name](v);
+  if (v) ({ camera: cameraUI, record: recordUI, detail: detailUI, list: listUI, settings: settingsUI, picker: pickerUI, add: addUI, place: placeUI })[v.name](v);
   syncHistory();
 }
 
@@ -318,6 +318,60 @@ async function saveDraft() {
   render(); toast(d.id ? '수정했어요' : '저장했어요');
 }
 
+/* ---------- 식당 검색 (카카오맵) ----------
+   JavaScript 키는 공개용이며 카카오에 등록한 도메인에서만 동작한다. */
+const KAKAO_KEY = 'dba625b38260a23278e479df12f96ffc';
+let kakaoReady;
+function loadKakao() {
+  return kakaoReady ||= new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_KEY}&libraries=services&autoload=false`;
+    s.onload = () => window.kakao.maps.load(ok);
+    s.onerror = () => { kakaoReady = null; s.remove(); fail(); };
+    document.head.appendChild(s);
+  });
+}
+
+function placeUI() {
+  const d = S.draft; if (!d) return;
+  const el = document.createElement('div'); el.className = 'screen rec place';
+  el.innerHTML = `<div class="head">${iconBtn('back', 'back', '뒤로')}<h2>식당 검색</h2></div>
+  <div class="scroll"><input class="input" id="pq" placeholder="식당 이름 입력" value="${esc(d.restaurant)}" enterkeyhint="search" autocomplete="off"><p class="t2 muted" id="plabel"></p><div id="plist"></div></div>
+  <div class="bottom"><p class="t2 muted">찾는 곳이 없으면 적은 이름 그대로 저장해요</p><button class="btn weak" id="puse"></button></div>`;
+  $app.appendChild(el);
+  const input = $('#pq', el), label = $('#plabel', el), list = $('#plist', el), use = $('#puse', el);
+  const choose = name => { d.restaurant = name; back(); };
+  const row = (name, sub) => `<button class="row prow" data-name="${esc(name)}"><div class="main"><b>${esc(name)}</b><span class="t3 subtle">${esc(sub)}</span></div></button>`;
+  let here = null, seq = 0, timer;
+  const recent = () => {
+    const names = [...new Set(S.meals.slice().sort((a, b) => b.ts - a.ts).map(m => m.restaurant).filter(Boolean))].slice(0, 10);
+    label.textContent = names.length ? '최근 간 곳' : '';
+    list.innerHTML = names.map(n => row(n, '')).join('');
+  };
+  const dist = m => m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`;
+  const search = async () => {
+    const q = input.value.trim(), mine = ++seq;
+    use.textContent = q ? `‘${q}’ 그대로 입력` : '이름 그대로 입력'; use.disabled = !q;
+    if (!q) return recent();
+    try { await loadKakao(); } catch (e) { if (mine === seq) { label.textContent = '검색을 불러오지 못했어요. 이름 그대로 입력할 수 있어요'; list.innerHTML = ''; } return; }
+    const { maps } = window.kakao, { Status, SortBy, Places } = maps.services;
+    const options = here ? { location: new maps.LatLng(here.latitude, here.longitude), sort: SortBy.DISTANCE } : {};
+    new Places().keywordSearch(q, (data, status) => {
+      if (mine !== seq || !el.isConnected) return;
+      label.textContent = status === Status.OK ? (here ? '검색 결과 · 가까운 순' : '검색 결과') : status === Status.ZERO_RESULT ? '검색 결과가 없어요' : '검색하지 못했어요. 이름 그대로 입력할 수 있어요';
+      list.innerHTML = status === Status.OK ? data.map(p => row(p.place_name, [p.category_name.split(' > ')[1] || p.category_group_name, here && p.distance ? dist(Number(p.distance)) : p.road_address_name || p.address_name].filter(Boolean).join(' · '))).join('') : '';
+    }, options);
+  };
+  input.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
+  input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); input.blur(); clearTimeout(timer); search(); } };
+  use.onclick = () => choose(input.value.trim());
+  list.onclick = e => { const b = e.target.closest('[data-name]'); if (b) choose(b.dataset.name); };
+  search();
+  if (!d.restaurant) input.focus();
+  /* 가까운 순 정렬용. 허용하지 않으면 정확도 순으로 보여준다 */
+  navigator.geolocation?.getCurrentPosition(p => { here = p.coords; if (el.isConnected && input.value.trim()) search(); }, () => {}, { timeout: 8000, maximumAge: 300000 });
+}
+
 /* ---------- 기록: 사진만 있으면 저장 ---------- */
 function recordUI(view) {
   const d = S.draft; if (!d) return;
@@ -333,7 +387,7 @@ function recordUI(view) {
     ${d.exact ? '' : '<div class="chips" style="margin-top:8px"><button class="chip" id="approx">날짜는 대략이에요</button></div>'}
     <div class="group"><span class="lab">끼니</span><div class="chips" id="slots"></div></div>
     <div class="group"><span class="lab">메뉴</span><input class="input" id="menu" placeholder="메뉴 이름 입력" enterkeyhint="done" autocomplete="off"><div class="chips" id="menus"></div><div class="recent" id="menus-recent"></div></div>
-    <div class="group"><span class="lab">식당</span><input class="input" id="rest" placeholder="식당 이름 입력" value="${esc(d.restaurant)}" autocomplete="off"><div class="chips" id="rests"></div></div>
+    <div class="group"><span class="lab">식당</span><input class="input" id="rest" placeholder="식당 검색" value="${esc(d.restaurant)}" readonly><div class="chips" id="rests"></div></div>
     <div class="group"><span class="lab">누구와</span><input class="input" id="who" placeholder="이름 입력" enterkeyhint="done" autocomplete="off"><div class="chips" id="whos"></div><div class="recent" id="whos-recent"></div></div>
     <div class="group" id="g-amt" hidden><span class="lab">금액 · 내가 낸 금액</span><input class="input" id="amt" inputmode="numeric" placeholder="예: 9000" value="${esc(d.amount)}"></div>
     <div class="group" id="g-memo" hidden><span class="lab">메모</span><input class="input" id="memo" placeholder="한 줄 메모" value="${esc(d.memo)}"></div>
@@ -364,7 +418,8 @@ function recordUI(view) {
   if (d.photo) $('#ts', el).oninput = e => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) { d.ts = t; if (!d.slotPicked) d.slot = slotOf(t); paint(); } };
   else $('#date', el).onchange = e => { if (e.target.value) d.ts = tsFrom(e.target.value, d.slot); };
   if ($('#approx', el)) $('#approx', el).onclick = () => { d.approx = !d.approx; paint(); };
-  $('#rest', el).oninput = e => { d.restaurant = e.target.value; paint(); };
+  const search = () => { flush.forEach(f => f()); view.scroll = $('.scroll', el).scrollTop; push({ name: 'place' }); };
+  $('#rest', el).onclick = search;
   $('#amt', el).oninput = e => { d.amount = e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9); };
   $('#memo', el).oninput = e => { d.memo = e.target.value; };
   $('#alc', el).onclick = () => { d.alcohol = !d.alcohol; paint(); };
@@ -390,7 +445,9 @@ function recordUI(view) {
   };
   const target = { restaurant: '#rest', menu: '#menu', with: '#who', amt: '#amt', memo: '#memo', alc: '#alc' }[view.focus];
   view.focus = null;
-  if (target) requestAnimationFrame(() => { const x = $(target, el); x.scrollIntoView({ block: 'center' }); x.focus(); });
+  if (target === '#rest') requestAnimationFrame(search);
+  else if (target) requestAnimationFrame(() => { const x = $(target, el); x.scrollIntoView({ block: 'center' }); x.focus(); });
+  else if (view.scroll) $('.scroll', el).scrollTop = view.scroll;
   el.addEventListener('click', e => {
     const r = e.target.closest('[data-remove]'); if (r) { d[r.dataset.remove] = d[r.dataset.remove].filter(x => x !== r.dataset.v); return paint(); }
     const c = e.target.closest('[data-pick]'); if (!c) return; const k = c.dataset.pick, v = c.dataset.v;
@@ -494,7 +551,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();

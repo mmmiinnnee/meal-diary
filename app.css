@@ -189,3 +189,8 @@ button:disabled { color: var(--color-fg-disabled); cursor: default; }
 .recent:empty { display: none; }
 .recent > span { flex: none; line-height: 36px; }
 .input + .chips + .recent { margin-top: 12px; }
+/* 식당 검색 */
+#plabel { margin: 12px 0 4px; }
+.prow { width: 100%; text-align: left; }
+.prow .main span:empty { display: none; }
+.btn:disabled { color: var(--color-fg-placeholder); }

@@ -79,10 +79,10 @@ input { font: inherit; color: inherit; }
 .preview { width: 100%; aspect-ratio: 1; border-radius: var(--radius-r1); background: var(--color-bg-neutral-weak) center/cover; }
 
 /* 버튼 · 하단 고정 영역 */
-.btn { width: 100%; min-height: 52px; border-radius: var(--radius-r1); background: var(--color-bg-neutral-solid); color: var(--color-fg-on-neutral-solid); font-size: var(--font-size-t6); font-weight: var(--font-weight-bold); flex: none; }
+.btn { width: 100%; min-height: 52px; border-radius: var(--radius-r1); background: var(--color-bg-neutral-solid); color: var(--color-fg-on-neutral-solid); font-size: var(--font-size-t5); font-weight: var(--font-weight-bold); flex: none; }
 .btn.weak { background: var(--color-bg-neutral-weak); color: var(--color-fg-neutral); }
 .btn.critical { background: var(--color-bg-neutral-weak); color: var(--color-fg-critical); }
-.bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); background: var(--color-bg-layer-default); border-top: 1px solid var(--color-stroke-neutral-muted); display: grid; gap: 8px; z-index: 4; }
+.bottom { flex: none; padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); background: var(--color-bg-layer-default); border-top: 1px solid var(--color-stroke-neutral-muted); display: grid; gap: 8px; z-index: 4; }
 
 /* 목록 */
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 0; min-height: 66px; cursor: pointer; }
@@ -103,7 +103,7 @@ input { font: inherit; color: inherit; }
 
 /* 하루 상세 */
 .detail { z-index: 25; }
-.pager { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 40px; margin: 0 -20px; padding: 0 20px 12px; scroll-padding: 0 20px; scrollbar-width: none; }
+.pager { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; margin: 0 -20px; padding: 0 20px 12px; scroll-padding: 0 20px; scrollbar-width: none; }
 .pager::-webkit-scrollbar { display: none; }
 .bigpol { flex: 0 0 100%; scroll-snap-align: start; padding: 8px 8px 16px; box-shadow: 0 3px 10px rgba(0,0,0,.18); border-radius: 2px; }
 .bigpol .p { width: 100%; aspect-ratio: 1; background: var(--color-bg-neutral-weak) center/cover; }
@@ -175,3 +175,17 @@ button:disabled { color: var(--color-fg-disabled); cursor: default; }
 .chip.date { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .chip.date input { position: absolute; inset: 0; opacity: 0; width: 100%; }
 .scroll > .lab { display: block; font-size: 15px; font-weight: var(--font-weight-bold); margin-bottom: 12px; }
+/* 아래에 고정된 것에 가리지 않게: 버튼은 자리를 차지하고, 떠 있는 탭바만큼은 여백을 둔다 */
+.rec .scroll { min-height: 0; padding-bottom: 40px; }
+.screen > .scroll { min-height: 0; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+.rec.screen > .scroll { padding-bottom: 40px; }
+
+/* 하루 보기 · 끼니 탭 · 최근 칩 */
+.dayhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.more-day { min-height: 32px; padding-left: 12px; font-size: var(--font-size-t3); font-weight: var(--font-weight-medium); color: var(--color-fg-neutral-muted); }
+.mealtabs { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 16px; scrollbar-width: none; position: relative; }
+.mealtabs::-webkit-scrollbar { display: none; }
+.recent { display: flex; gap: 8px; margin-top: 12px; }
+.recent:empty { display: none; }
+.recent > span { flex: none; line-height: 36px; }
+.input + .chips + .recent { margin-top: 12px; }

@@ -173,7 +173,7 @@ function timelineHTML() {
     const ms = g.get(k); const d = new Date(ms[0].ts);
     const title = k === today ? 'Today' : `${d.getDate()} <span>${WDE[d.getDay()]}</span>`;
     const pols = ms.slice(0, 3).map((m, i) => `<div class="pol" data-i="${i}" style="left:${xs[i]}px;transform:rotate(${rots[i]}deg);z-index:${i}">${media(m, 'p')}</div>`).join('');
-    return `<div class="day" data-day="${k}"><h3>${title}</h3><div class="fan">${pols}${ms.length > 3 ? `<span class="more t4">+${ms.length - 3}</span>` : ''}</div></div>`;
+    return `<div class="day" data-day="${k}"><div class="dayhead"><h3>${title}</h3><button class="more-day" data-day="${k}">하루 보기 ›</button></div><div class="fan">${pols}${ms.length > 3 ? `<span class="more t4">+${ms.length - 3}</span>` : ''}</div></div>`;
   }).join('') || (ym(S.y, S.m) === thisMonth() ? '<p class="empty-msg t3">이번 달 기록이 아직 없어요.<br>아래 카메라 버튼으로 첫 식사를 남겨보세요.</p>' : '<p class="empty-msg t3">이 달에는 기록이 없어요.<br>달력의 +를 눌러 지난 식사를 남길 수 있어요.</p>');
 }
 
@@ -329,9 +329,9 @@ function recordUI(view) {
     <input class="input" id="ts" type="datetime-local" value="${toLocalInput(d.ts)}" max="${toLocalInput(Date.now())}">` : `<span class="lab">언제</span><input class="input" id="date" type="date" value="${ymd(d.ts)}" max="${ymd(Date.now())}">`}
     ${d.exact ? '' : '<div class="chips" style="margin-top:8px"><button class="chip" id="approx">날짜는 대략이에요</button></div>'}
     <div class="group"><span class="lab">끼니</span><div class="chips" id="slots"></div></div>
+    <div class="group"><span class="lab">메뉴</span><input class="input" id="menu" placeholder="메뉴 이름 입력" enterkeyhint="done" autocomplete="off"><div class="chips" id="menus"></div><div class="recent" id="menus-recent"></div></div>
     <div class="group"><span class="lab">식당</span><input class="input" id="rest" placeholder="식당 이름 입력" value="${esc(d.restaurant)}" autocomplete="off"><div class="chips" id="rests"></div></div>
-    <div class="group"><span class="lab">메뉴</span><div class="addline"><input class="input" id="menu" placeholder="메뉴 이름 입력" autocomplete="off"><button class="chip" data-act="add-menu">추가</button></div><div class="chips" id="menus" style="margin-top:8px"></div></div>
-    <div class="group"><span class="lab">누구와</span><div class="addline"><input class="input" id="who" placeholder="이름 입력" autocomplete="off"><button class="chip" data-act="add-who">추가</button></div><div class="chips" id="whos" style="margin-top:8px"></div></div>
+    <div class="group"><span class="lab">누구와</span><input class="input" id="who" placeholder="이름 입력" enterkeyhint="done" autocomplete="off"><div class="chips" id="whos"></div><div class="recent" id="whos-recent"></div></div>
     <div class="group" id="g-amt" hidden><span class="lab">금액 · 내가 낸 금액</span><input class="input" id="amt" inputmode="numeric" placeholder="예: 9000" value="${esc(d.amount)}"></div>
     <div class="group" id="g-memo" hidden><span class="lab">메모</span><input class="input" id="memo" placeholder="한 줄 메모" value="${esc(d.memo)}"></div>
     <div class="group"><span class="lab">더 적기 (선택)</span><div class="chips"><button class="chip add" data-open="amt">+ 금액</button><button class="chip add" data-open="memo">+ 메모</button><button class="chip" id="alc">술</button></div></div>
@@ -340,12 +340,20 @@ function recordUI(view) {
   <div class="bottom">${d.photo ? '' : '<p class="t2 muted">메뉴나 식당 중 하나는 적어주세요</p>'}<button class="btn" data-act="save">저장</button></div>`;
   $app.appendChild(el);
   const chip = (key, value, on) => `<button class="chip ${on ? 'on' : ''}" data-pick="${key}" data-v="${esc(value)}">${esc(value)}</button>`;
-  const known = key => [...new Set([...recent.flatMap(m => m[key] || []), ...d[key]])].slice(0, 8);
+  /* 최근에 적은 것 10개. 메뉴는 고른 식당에서 먹은 것을 앞에 */
+  const known = key => {
+    const from = key === 'menus' && d.restaurant ? [...recent.filter(m => m.restaurant === d.restaurant), ...recent] : recent;
+    return [...new Set(from.flatMap(m => m[key] || []))].filter(v => !d[key].includes(v)).slice(0, 10);
+  };
+  const picked = key => d[key].map(v => `<button class="chip on" data-remove="${key}" data-v="${esc(v)}" aria-label="${esc(v)} 빼기">${esc(v)} ✕</button>`).join('');
+  const recentRow = key => { const list = known(key); return list.length ? `<span class="t3 subtle">최근</span><div class="chips">${list.map(v => chip(key, v, false)).join('')}</div>` : ''; };
   const paint = () => {
     $('#slots', el).innerHTML = SLOTS.map(s => chip('slot', s, d.slot === s)).join('');
     $('#rests', el).innerHTML = rests.map(r => chip('restaurant', r, d.restaurant === r)).join('');
-    $('#menus', el).innerHTML = known('menus').map(m => chip('menus', m, d.menus.includes(m))).join('');
-    $('#whos', el).innerHTML = known('with').map(w => chip('with', w, d.with.includes(w))).join('');
+    $('#menus', el).innerHTML = picked('menus');
+    $('#menus-recent', el).innerHTML = recentRow('menus');
+    $('#whos', el).innerHTML = picked('with');
+    $('#whos-recent', el).innerHTML = recentRow('with');
     $('#alc', el).className = 'chip' + (d.alcohol ? ' on' : '');
     const ap = $('#approx', el); if (ap) ap.className = 'chip' + (d.approx ? ' on' : '');
   };
@@ -357,13 +365,16 @@ function recordUI(view) {
   $('#amt', el).oninput = e => { d.amount = e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9); };
   $('#memo', el).oninput = e => { d.memo = e.target.value; };
   $('#alc', el).onclick = () => { d.alcohol = !d.alcohol; paint(); };
-  const adder = (input, key, act) => {
-    const add = () => { const i = $(input, el); const v = i.value.trim(); if (v && !d[key].includes(v)) d[key].push(v); i.value = ''; paint(); };
-    $(`[data-act=${act}]`, el).onclick = add;
-    $(input, el).onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); add(); } };
+  const adder = (input, key) => {
+    const i = $(input, el);
+    const add = () => { const v = i.value.trim(); if (!v) return; if (!d[key].includes(v)) d[key].push(v); i.value = ''; paint(); };
+    i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); add(); } };
+    i.onblur = add;
     return add;
   };
-  const flush = [adder('#menu', 'menus', 'add-menu'), adder('#who', 'with', 'add-who')];
+  const flush = [adder('#menu', 'menus'), adder('#who', 'with')];
+  /* 버튼을 누를 때 입력칸이 먼저 닫히며 화면이 밀리지 않게 */
+  el.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
   $('[data-act=save]', el).addEventListener('click', () => { flush.forEach(f => f()); saveDraft(); });
   const open = key => { $(`#g-${key}`, el).hidden = false; $(`[data-open=${key}]`, el).hidden = true; };
   if (edit || d.amount) open('amt');
@@ -378,6 +389,7 @@ function recordUI(view) {
   view.focus = null;
   if (target) requestAnimationFrame(() => { const x = $(target, el); x.scrollIntoView({ block: 'center' }); x.focus(); });
   el.addEventListener('click', e => {
+    const r = e.target.closest('[data-remove]'); if (r) { d[r.dataset.remove] = d[r.dataset.remove].filter(x => x !== r.dataset.v); return paint(); }
     const c = e.target.closest('[data-pick]'); if (!c) return; const k = c.dataset.pick, v = c.dataset.v;
     if (k === 'slot') { d.slot = v; d.slotPicked = true; if (!d.photo) d.ts = tsFrom(ymd(d.ts), v); }
     else if (k === 'restaurant') { d.restaurant = d.restaurant === v ? '' : v; $('#rest', el).value = d.restaurant; }
@@ -394,20 +406,23 @@ function detailUI(view) {
   const el = document.createElement('div'); el.className = 'screen detail';
   const empty = (key, label) => `<button class="empty" data-edit="${key}">${label}</button>`;
   el.innerHTML = `<div class="head">${iconBtn('back', 'back', '뒤로')}<h2 class="grow">${dateLabel(d)} ${WD[d.getDay()]}요일</h2><button class="txt" data-edit="">수정</button></div>
-  <div class="scroll photo-first"><div class="pager" id="pager">${ms.map(m => `<div class="bigpol">${media(m, 'p', true, m.photo ? '' : '<button class="chip addphoto" data-photo>+ 사진</button>')}<div class="cap"><div class="t3 muted">${m.restaurant ? esc(m.restaurant) : empty('restaurant', '+ 식당')} · ${mealSlot(m)} · ${m.approx ? `${d.getMonth() + 1}월 ${d.getDate()}일쯤` : m.photo ? hm(m.ts) : `${d.getMonth() + 1}월 ${d.getDate()}일`}</div><div class="t">${m.menus.length ? esc(m.menus.join(', ')) : empty('menu', '+ 메뉴')}</div></div></div>`).join('')}</div>
-  <div class="dots" id="dots" ${ms.length > 1 ? '' : 'hidden'}>${ms.map(() => '<i></i>').join('')}</div><div class="info" id="info"></div><button class="btn weak more-add" data-more>+ 이 날 식사 추가</button></div>`;
+  <div class="scroll photo-first">${ms.length > 1 ? `<div class="chips mealtabs" id="tabs">${ms.map((m, i) => `<button class="chip" data-meal="${i}">${mealSlot(m)}${m.photo && !m.approx ? ' ' + hm(m.ts) : ''}</button>`).join('')}</div>` : ''}<div class="pager" id="pager">${ms.map(m => `<div class="bigpol">${media(m, 'p', true, m.photo ? '' : '<button class="chip addphoto" data-photo>+ 사진</button>')}<div class="cap"><div class="t3 muted">${m.restaurant ? esc(m.restaurant) : empty('restaurant', '+ 식당')} · ${mealSlot(m)} · ${m.approx ? `${d.getMonth() + 1}월 ${d.getDate()}일쯤` : m.photo ? hm(m.ts) : `${d.getMonth() + 1}월 ${d.getDate()}일`}</div><div class="t">${m.menus.length ? esc(m.menus.join(', ')) : empty('menu', '+ 메뉴')}</div></div></div>`).join('')}</div>
+  <div class="info" id="info"></div><button class="btn weak more-add" data-more>+ 이 날 식사 추가</button></div>`;
   $app.appendChild(el);
   const info = i => {
     const m = ms[i]; cur = i; view.id = m.id;
     const rows = [['with', '누구와', esc((m.with || []).join(', '))], ['amt', '금액', won(m.amount)], ['alc', '술', m.alcohol ? '마심' : ''], ['memo', '메모', esc(m.memo)]];
     $('#info', el).innerHTML = rows.map(([key, k, v]) => `<div><span>${k}</span>${v ? `<span>${v}</span>` : empty(key, '추가')}</div>`).join('');
-    [...$('#dots', el).children].forEach((x, j) => x.classList.toggle('on', j === i));
+    const tabs = $('#tabs', el);
+    if (tabs) { [...tabs.children].forEach((x, j) => x.classList.toggle('on', j === i)); const on = tabs.children[i]; tabs.scrollLeft = on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2; }
   };
   const pager = $('#pager', el);
-  pager.scrollLeft = cur * pager.clientWidth;
+  const stride = () => pager.firstElementChild.offsetWidth + 8;
+  pager.scrollLeft = cur * stride();
   info(cur);
-  pager.addEventListener('scroll', () => { const i = Math.round(pager.scrollLeft / pager.clientWidth); if (i !== cur && ms[i]) info(i); }, { passive: true });
+  pager.addEventListener('scroll', () => { const i = Math.round(pager.scrollLeft / stride()); if (i !== cur && ms[i]) info(i); }, { passive: true });
   el.addEventListener('click', e => {
+    const t = e.target.closest('[data-meal]'); if (t) { const i = Number(t.dataset.meal); pager.scrollTo({ left: i * stride() }); return info(i); }
     const b = e.target.closest('[data-edit]'); if (b) return openEdit(ms[cur], b.dataset.edit);
     if (e.target.closest('[data-more]')) return push({ name: 'add', day: ymd(d.getTime()) });
     if (e.target.closest('[data-photo]')) { const m = ms[cur]; pickImage(async r => { try { await DB.put({ ...m, photo: r.photo }); S.meals = await DB.all(); render(); toast('사진을 넣었어요'); } catch (err) { toast('저장하지 못했어요'); } }); }
@@ -476,7 +491,7 @@ $app.addEventListener('click', async e => {
 /* ---------- 자동 업데이트 ----------
    서버의 version.json이 지금 앱보다 새로우면 다시 불러온다. 저장한 기록은 건드리지 않는다.
    배포할 때 APP_VERSION, version.json, index.html의 ?v= 를 같은 숫자로 올린다. */
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 async function checkUpdate() {
   try {
     const { v } = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();
